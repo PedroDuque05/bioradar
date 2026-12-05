@@ -1,36 +1,29 @@
-﻿# BIORADAR - Agente de Inteligencia Biotech
+BIORADAR — Biotech Intelligence Agent
+An autonomous agent that monitors the US biotech sector using exclusively public and free data, detects material events, and generates analyst memos. An end-to-end vertical AI pipeline built on zero-cost infrastructure.
+What It Does
+BIORADAR maintains a continuously updated intelligence overview of approximately 50 publicly listed biotech companies:
+- Catalyst calendar — scheduled clinical-trial readouts from ClinicalTrials.gov and FDA decisions, including PDUFA dates extracted from 8-K filings.
+- Material event detection — classifies 8-K filings covering trial readouts, regulatory decisions, and designations, including sentiment analysis.
+- Cash runway — estimates the remaining months of cash for each company using 10-Q filings from SEC EDGAR.
+- Dilution alerts — cross-references equity offerings (424B filings) with companies reporting short cash runways.
+- Insider activity — monitors open-market insider purchases reported in Form 4 filings.
+- Analyst memos — uses an LLM to produce natural-language summaries based on extracted facts.
+- Dashboard — a static website presenting the collected intelligence.
+Data Sources
+All data sources are public and free to access.
+Source	Data
+SEC EDGAR	8-K, Form 4, 10-Q, 424B filings
+ClinicalTrials.gov v2	Clinical trials, statuses, and completion dates
+yfinance	Share price and market capitalization
+Groq (free LLM tier)	Analyst memo generation
 
-Agente autonomo que monitoriza o setor biotech dos EUA a partir de **dados exclusivamente publicos e gratuitos**, deteta eventos materiais, e gera memos de analista. Pipeline de IA vertical ponta-a-ponta com infraestrutura de custo zero.
 
-## O que faz
-
-Mantem, para um universo de ~50 biotechs cotadas, um retrato de inteligencia sempre atualizado:
-
-- **Calendario de catalisadores** - readouts de ensaios agendados (ClinicalTrials.gov) + decisoes da FDA (datas PDUFA extraidas de 8-K)
-- **Detecao de eventos materiais** - classifica 8-K (readouts, decisoes regulatorias, designacoes) com sentimento
-- **Cash runway** - meses de caixa restantes por empresa (10-Q via SEC EDGAR)
-- **Alertas de diluicao** - cruza ofertas de acoes (424B) com runway curto
-- **Atividade de insiders** - compras em mercado aberto (Form 4)
-- **Memos de analista** - sintese em linguagem natural por LLM, a partir dos factos extraidos
-- **Dashboard** - site estatico que apresenta tudo
-
-## Fontes (todas publicas e gratuitas)
-
-| Fonte | Dados |
-|---|---|
-| SEC EDGAR | 8-K, Form 4, 10-Q, 424B |
-| ClinicalTrials.gov v2 | ensaios, estados, datas de conclusao |
-| yfinance | preco, market cap |
-| Groq (LLM gratuito) | geracao dos memos |
-
-## Arquitetura
-
-```text
+Architecture
 agent/
-|-- config.py         # universo + identificacao
+|-- config.py             # Company universe and identification
 |-- db/
-|   `-- database.py   # schema SQLite (estado do agente)
-|-- ingest/           # 6 ingestores incrementais (um por fonte)
+|   `-- database.py       # SQLite schema (agent state)
+|-- ingest/               # 6 incremental ingestion modules (one per source)
 |   |-- ingest_8k.py
 |   |-- ingest_trials.py
 |   |-- ingest_prices.py
@@ -38,61 +31,48 @@ agent/
 |   |-- ingest_insiders.py
 |   `-- ingest_dilution.py
 |-- detect/
-|   `-- detect_8k.py  # detecao de eventos a partir de texto
-`-- report/           # calendario, one-pagers, memos, site
+|   `-- detect_8k.py      # Text-based event detection
+`-- report/               # Calendar, one-pagers, memos, and website
     |-- calendar.py
     |-- onepager.py
     |-- memo.py
     `-- site.py
-run.py                # ponto de entrada: python run.py <comando>
-```
 
-O agente e **stateful e incremental**: cada corrida so processa o que e novo desde a ultima (guardado em SQLite). Desenhado para correr em continuo via GitHub Actions.
+run.py                    # Entry point: python run.py <command>
+The agent is stateful and incremental: each run processes only new information since the previous run, with state stored in SQLite. It is designed to run continuously through GitHub Actions.
+Usage
+python run.py init         # Initialize the database and resolve the company universe
+python run.py update       # Incrementally update all data sources
+python run.py calendar     # Display the catalyst calendar
+python run.py profile MDGL # Display a company profile
+python run.py memos groq   # Generate LLM-powered memos
+python run.py site         # Generate the dashboard
+The LLM API key is stored in a local .env file, which is never committed to version control.
+Automation
+The agent runs autonomously on GitHub's servers through GitHub Actions, not on the author's computer. The local machine can be turned off; updates still run in the cloud.
 
-## Uso
+A scheduled cron workflow runs daily. Each run starts a temporary machine that:
+1. Checks out the repository code and database.
+2. Runs incremental ingestion, fetching only new information from the sources.
+3. Regenerates the dashboard.
+4. Commits the updated database.
+5. Republishes the website through GitHub Pages.
+GitHub Actions (daily cron)
+  -> checkout code + database
+     -> run.py update fast   (incremental source ingestion)
+        -> run.py site       (regenerate dashboard)
+           -> commit updated database + publish to GitHub Pages
+The database is versioned in the repository (approximately 1.6 MB), so each run starts from the previous state and processes only the delta. This keeps daily runs short (minutes rather than hours).
+Design Decisions and Limitations
+- Versioned state. data/agent.db is versioned instead of being rebuilt from scratch on every run. Trade-off: the Git history accumulates database versions, but runs are faster and more robust.
+- Best-effort cron scheduling. GitHub's scheduler may delay a run or, rarely, skip one during periods of high load. This is not material for daily-frequency data.
+- Inactivity pause. GitHub suspends scheduled workflows in repositories with no commits for approximately 60 days. A new commit or a manual run reactivates them.
+- Secrets. The LLM API key is never stored in the code. It is kept as an encrypted repository secret (GROQ_API_KEY) and injected into the environment only during execution.
+- LLM limits. Groq's free tier has a daily request limit. Memo generation respects this limit by processing in batches and using a deterministic template-based fallback.
+The workflow can also be triggered manually (Actions tab -> Run workflow), which is useful for forcing an immediate update.
+Methodological Note
+This project began as an investigation into whether alpha (returns above the market) could be extracted from free public biotech data. After extensive testing with anti-overfitting safeguards — train/holdout splits, permutation tests, and difference-in-differences — the honest conclusion was that no exploitable directional signal could be found in public data. This result is consistent with the market-efficiency hypothesis for widely available information.
 
-```bash
-python run.py init         # inicializa BD + resolve universo
-python run.py update       # atualiza todas as fontes (incremental)
-python run.py calendar     # mostra o calendario de catalisadores
-python run.py profile MDGL # perfil de uma empresa
-python run.py memos groq   # gera memos com LLM
-python run.py site         # gera o dashboard
-```
+The agent's value is not in predicting the market, but in reducing an analyst's uncertainty: aggregating, synthesizing, and flagging material information faster and with broader coverage than a person could manage manually. It is a research tool with human review, not an investment recommendation system.
+Automated classification based on public data. This project does not provide investment advice.
 
-A chave da API do LLM vive num ficheiro `.env` local (nunca versionado).
-
-## Automacao
-
-O agente corre **autonomamente nos servidores do GitHub** (GitHub Actions), nao na maquina do autor. O computador local pode estar desligado - a atualizacao acontece na nuvem.
-
-Um workflow agendado via cron corre diariamente. A cada execucao, o GitHub liga uma maquina temporaria que: (1) descarrega o codigo e a base de dados do repositorio; (2) corre a ingestao incremental, indo as fontes buscar apenas o que e novo; (3) regenera o dashboard; (4) faz commit da base de dados atualizada; (5) republica o site no GitHub Pages.
-
-```text
-GitHub Actions (cron diario)
-  -> checkout codigo + BD
-     -> run.py update fast   (ingestao incremental das fontes)
-        -> run.py site        (regenera o dashboard)
-           -> commit da BD + publica no GitHub Pages
-```
-
-A base de dados e **versionada** no repositorio (~1.6 MB) para que cada execucao parta do estado anterior e so processe o delta - o que torna as corridas diarias rapidas (minutos) em vez de horas.
-
-**Decisoes de design e limitacoes:**
-
-- **Estado versionado.** Versiona-se `data/agent.db` em vez de a reconstruir do zero a cada corrida. Trade-off: o historico do Git acumula versoes da BD, mas as execucoes ficam rapidas e robustas.
-- **Cron best-effort.** O agendador do GitHub pode atrasar uma corrida ou, raramente, falha-la em periodos de carga. Irrelevante para dados de frequencia diaria.
-- **Pausa por inatividade.** O GitHub suspende workflows agendados em repositorios sem commits ha ~60 dias; reativa-se com qualquer commit ou execucao manual.
-- **Segredos.** A chave da API do LLM nunca esta no codigo - vive como secret encriptado do repositorio (GROQ_API_KEY), injetado no ambiente apenas durante a execucao.
-- **Limite do LLM.** O tier gratuito do Groq tem limite diario de pedidos; a geracao de memos respeita-o (gera por lotes, com fallback deterministico por template).
-
-O workflow tambem pode ser disparado a mao (aba Actions -> Run workflow), util para forcar uma atualizacao imediata.
-
-## Nota metodologica
-
-Este projeto comecou como uma investigacao sobre se seria possivel extrair *alpha* (retorno acima do mercado) de dados publicos gratuitos de biotech. Apos testes extensivos e com disciplina anti-sobreajuste (divisao treino/holdout, testes de permutacao, diferenca-em-diferencas), a conclusao honesta foi que **nao existe sinal direcional exploravel em dados publicos** - um resultado consistente com a hipotese de eficiencia de mercado para informacao amplamente acessivel.
-
-O valor do agente nao esta em prever o mercado, mas em **reduzir a incerteza de um analista**: agregar, sintetizar e alertar sobre o que e material, mais depressa e com mais cobertura do que um humano conseguiria manualmente. E uma ferramenta de investigacao com revisao humana, nao um sistema de recomendacao de investimento.
-
----
-*Classificacao automatica a partir de dados publicos. Nao constitui aconselhamento financeiro.*
