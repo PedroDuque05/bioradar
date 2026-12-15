@@ -1,4 +1,4 @@
-﻿import os, json, urllib.request
+import os, json, urllib.request
 from agent.db.database import connect
 
 GROQ_MODEL=os.environ.get("GROQ_MODEL","openai/gpt-oss-120b")
@@ -9,7 +9,7 @@ def build_context(con, ev):
     eid,tk,etype,edate,ref,summary,sent=ev
     r=con.execute("SELECT name FROM companies WHERE ticker=?",(tk,)).fetchone(); name=r[0] if r else tk
     p=con.execute("SELECT price,chg_30d,mktcap FROM prices WHERE ticker=?",(tk,)).fetchone()
-    f=con.execute("SELECT runway_quarters,stale FROM fundamentals WHERE ticker=?",(tk,)).fetchone()
+    f=con.execute("SELECT runway_quarters,stale FROM fundamentals WHERE ticker=? ORDER BY period_end DESC",(tk,)).fetchone()
     nc=con.execute("SELECT cdate,label FROM catalysts WHERE ticker=? AND cdate>? ORDER BY cdate LIMIT 1",(tk,edate)).fetchone()
     return {"eid":eid,"ticker":tk,"name":name,"etype":etype,"edate":edate,"sentiment":sent,"signals":summary,"ref":ref,
             "price":p[0] if p else None,"chg30":p[1] if p else None,"mktcap":p[2] if p else None,
@@ -80,5 +80,3 @@ def show(ticker=None, limit=10):
         rows=con.execute("SELECT memo_text,generator FROM memos ORDER BY event_id DESC LIMIT ?",(limit,)).fetchall()
     for txt,gen in rows: print(txt+f"\n   [gerado por: {gen}]\n"+"-"*64)
     con.close()
-
-
