@@ -1,4 +1,4 @@
-﻿import datetime as dt, json, os, html as _html
+import datetime as dt, json, os, html as _html
 from agent.db.database import connect
 
 def gather(con):
@@ -9,14 +9,14 @@ def gather(con):
     for tk,fd,form in con.execute("SELECT ticker,filed_date,form FROM dilutions WHERE filed_date>=? ORDER BY filed_date DESC",((today-dt.timedelta(days=365)).isoformat(),)).fetchall():
         key=(tk,fd)
         if key in seen: continue
-        f=con.execute("SELECT runway_quarters,stale FROM fundamentals WHERE ticker=?",(tk,)).fetchone()
+        f=con.execute("SELECT runway_quarters,stale FROM fundamentals WHERE ticker=? ORDER BY period_end DESC",(tk,)).fetchone()
         if f and f[0] and not f[1] and f[0]<6:
             seen.add(key); alerts.append({"ticker":tk,"date":fd,"form":form,"runway":round(f[0],1)})
     comps=[]
     for tk, in con.execute("SELECT ticker FROM companies ORDER BY ticker").fetchall():
         nm=con.execute("SELECT name FROM companies WHERE ticker=?",(tk,)).fetchone()[0]
         p=con.execute("SELECT price,chg_1d,chg_30d,mktcap FROM prices WHERE ticker=?",(tk,)).fetchone()
-        f=con.execute("SELECT runway_quarters,stale,cash FROM fundamentals WHERE ticker=?",(tk,)).fetchone()
+        f=con.execute("SELECT runway_quarters,stale,cash FROM fundamentals WHERE ticker=? ORDER BY period_end DESC",(tk,)).fetchone()
         ncs=[{"date":r[0],"type":r[1],"label":r[2]} for r in con.execute("SELECT cdate,ctype,label FROM catalysts WHERE ticker=? AND cdate>=? AND cdate<=? ORDER BY cdate LIMIT 4",(tk,today.isoformat(),(today+dt.timedelta(days=550)).isoformat())).fetchall()]
         ph=[{"phase":r[0],"n":r[1]} for r in con.execute("SELECT phase,COUNT(*) FROM trials WHERE ticker=? AND status NOT IN ('COMPLETED','TERMINATED','WITHDRAWN','SUSPENDED') AND phase!='' GROUP BY phase ORDER BY phase DESC",(tk,)).fetchall()]
         ins=con.execute("SELECT COUNT(*),SUM(value) FROM insider_buys WHERE ticker=? AND txn_date>=date('now','-365 days')",(tk,)).fetchone()
