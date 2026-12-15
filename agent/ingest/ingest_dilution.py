@@ -1,4 +1,4 @@
-﻿import json, time, urllib.request
+import json, time, urllib.request
 from agent.config import SEC_UA
 from agent.db.database import connect
 
@@ -42,7 +42,8 @@ def show_alerts(months=12):
     con=connect(); cutoff=(dt.date.today()-dt.timedelta(days=months*30)).isoformat()
     rows=con.execute("""
       SELECT d.ticker,d.filed_date,d.form,f.runway_quarters,f.stale
-      FROM dilutions d LEFT JOIN fundamentals f ON d.ticker=f.ticker
+      FROM dilutions d LEFT JOIN fundamentals f ON f.ticker=d.ticker
+        AND f.period_end=(SELECT MAX(period_end) FROM fundamentals WHERE ticker=d.ticker)
       WHERE d.filed_date>=? ORDER BY d.filed_date DESC
     """,(cutoff,)).fetchall()
     print(f"\n=== OFERTAS DE ACOES (424B) ultimos {months} meses ===")
