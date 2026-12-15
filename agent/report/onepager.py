@@ -1,4 +1,4 @@
-﻿import datetime as dt
+import datetime as dt
 from agent.db.database import connect
 
 def one_pager(con, tk):
@@ -11,7 +11,7 @@ def one_pager(con, tk):
         mc=f"${p[3]/1e9:.1f}B" if p[3] else "n/d"
         c1=f"{p[1]:+.1%}" if p[1] is not None else "n/d"; c30=f"{p[2]:+.1%}" if p[2] is not None else "n/d"
         L.append(f"PRECO: ${p[0]:.2f} | 1d {c1} | 30d {c30} | mktcap {mc} [{p[4]}]")
-    f=con.execute("SELECT cash,quarterly_burn,runway_quarters,stale,period_end FROM fundamentals WHERE ticker=?",(tk,)).fetchone()
+    f=con.execute("SELECT cash,quarterly_burn,runway_quarters,stale,period_end FROM fundamentals WHERE ticker=? ORDER BY period_end DESC",(tk,)).fetchone()
     if f:
         if f[3]: L.append(f"CAIXA: ${f[0]/1e6:.0f}M [DESATUALIZADO {f[4]}] -> runway nao fiavel")
         elif f[2]:
